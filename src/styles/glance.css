@@ -360,6 +360,16 @@
   background: var(--gold);
 }
 
+.loop__state--staging {
+  border-color: color-mix(in srgb, var(--gold) 30%, transparent);
+  color: var(--gold);
+}
+
+.loop__state--staging .loop__pulse {
+  background: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-soft);
+}
+
 .loop__state--parked .loop__pulse {
   background: var(--lavender);
 }

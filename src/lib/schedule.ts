@@ -38,7 +38,7 @@ export interface NextService {
 }
 
 export interface BusState {
-  phase: 'in-service' | 'returning' | 'parked' | 'off';
+  phase: 'in-service' | 'staging' | 'returning' | 'parked' | 'off';
   position: { x: number; z: number };
   heading: number;
   route: RouteVariant;
@@ -235,11 +235,20 @@ export function pointAtDistance(route: RouteVariant, distance: number): { x: num
   return { x, z, heading: Math.atan2(b[0] - a[0], b[1] - a[1]) };
 }
 
+/**
+ * Inferred from the 2026-12-02 GPX run, not published: the shuttle leaves The
+ * Mel 41 s before the first published stop and reaches Ramseyer after 10 s.
+ */
+export const STAGING_LEAD_SECONDS = 41;
+/** Movement portion of the staging window, from the same 2026-12-02 GPX. */
+export const STAGING_MOVE_SECONDS = 10;
+
 export function busStateAt(now: Date): BusState {
   const clock = campusClock(now);
   const info = getServiceForDate(clock.dateKey);
   const route = ROUTE_VIA;
-  const parked = pointAtDistance(route, route.stopAt.ramseyer ?? 0);
+  // The Mel is route distance 0 and is not a published stop.
+  const mel = pointAtDistance(route, 0);
   const base = {
     clock,
     service: info.service,
@@ -251,8 +260,8 @@ export function busStateAt(now: Date): BusState {
     return {
       ...base,
       phase: 'off',
-      position: { x: parked.x, z: parked.z },
-      heading: parked.heading,
+      position: { x: mel.x, z: mel.z },
+      heading: mel.heading,
       trip: null,
       prevStop: null,
       nextStop: null,
@@ -310,6 +319,34 @@ export function busStateAt(now: Date): BusState {
     .filter((trip) => tripWindow(trip).first * 60 > clock.seconds)
     .sort((a, b) => tripWindow(a).first - tripWindow(b).first)[0];
 
+  if (upcoming) {
+    const stagingRoute = routeForTrip(upcoming);
+    const first = timedStops(upcoming, stagingRoute, true)[0];
+    if (first) {
+      const firstSeconds = first.at * 60;
+      const stagingStart = firstSeconds - STAGING_LEAD_SECONDS;
+      if (clock.seconds >= stagingStart) {
+        const progress = Math.min(1, (clock.seconds - stagingStart) / STAGING_MOVE_SECONDS);
+        const point = pointAtDistance(stagingRoute, first.dist * progress);
+        const waiting = progress >= 1;
+        const target = first.id === 'ramseyer' ? 'Ramseyer' : STOPS[first.id].shortName;
+        return {
+          ...base,
+          route: stagingRoute,
+          phase: 'staging',
+          position: { x: point.x, z: point.z },
+          heading: point.heading,
+          trip: upcoming,
+          prevStop: null,
+          nextStop: first.id,
+          progress,
+          label: waiting ? `Waiting at ${target}` : `Heading to ${target}`,
+          secondsToNextStop: Math.max(0, Math.round(firstSeconds - clock.seconds)),
+        };
+      }
+    }
+  }
+
   if (previous) {
     const previousRoute = routeForTrip(previous);
     const previousStops = timedStops(previous, previousRoute, true);
@@ -317,7 +354,9 @@ export function busStateAt(now: Date): BusState {
     const lastSeconds = last.at * 60;
     const returnStart = lastSeconds + 45;
     const nextStart = upcoming ? tripWindow(upcoming).first * 60 : lastSeconds + 15 * 60;
-    const returnEnd = Math.min(nextStart - 30, returnStart + 8 * 60);
+    // Finish the return exactly when staging begins so short-turn trips never
+    // leave the bus parked at The Mel while its return animation is still due.
+    const returnEnd = Math.min(nextStart - STAGING_LEAD_SECONDS, returnStart + 8 * 60);
 
     if (returnEnd > returnStart && clock.seconds >= returnStart && clock.seconds < returnEnd) {
       const progress = (clock.seconds - returnStart) / (returnEnd - returnStart);
@@ -333,7 +372,7 @@ export function busStateAt(now: Date): BusState {
         prevStop: last.id,
         nextStop: 'ramseyer',
         progress,
-        label: 'Returning to Ramseyer',
+        label: 'Returning to The Mel',
         secondsToNextStop: null,
       };
     }
@@ -368,15 +407,15 @@ export function busStateAt(now: Date): BusState {
     ...base,
     route: parkedRoute,
     phase: 'parked',
-    position: { x: parked.x, z: parked.z },
-    heading: parked.heading,
+    position: { x: mel.x, z: mel.z },
+    heading: mel.heading,
     trip: upcoming ?? previous ?? null,
     prevStop: null,
     nextStop: upcoming ? 'ramseyer' : null,
     progress: 0,
     label: upcomingFirst !== null
-      ? `Parked at Ramseyer · next trip ${formatTime(upcomingFirst)}`
-      : `Service ended · last trip ${formatTime(lastWindow.last)}`,
+      ? `Parked at The Mel · next trip ${formatTime(upcomingFirst)}`
+      : `Parked at The Mel · service ended ${formatTime(lastWindow.last)}`,
     secondsToNextStop: null,
   };
 }

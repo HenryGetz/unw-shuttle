@@ -22,8 +22,10 @@ right minute.
   follows. Extra pins collect in a compact “Also pinned” rail.
 - **A real map with a moving bus.** Switch between a north-up 2D plan and a 3D
   campus diorama. Overview frames the whole route; Follow tracks the shuttle,
-  including its off-map runs to Rosedale. Labels use a collision solver and
-  degrade to pinned, selected, and the current destination on small screens.
+  including its off-map runs to Rosedale. The pre-trip staging from The Mel to
+  Ramseyer is reproduced from a recorded 09:52 trip, not guessed. Labels use a
+  collision solver and degrade to pinned, selected, and the current destination
+  on small screens.
 - **A real timetable, honestly presented.** MWF, Tue–Thu, and finals service;
   the published route variants; request-only Ericksen; the final drop-off-only
   trip. The bus is a schedule simulation, not live GPS.
@@ -49,7 +51,12 @@ pnpm dev        # http://localhost:5180
 pnpm test       # schedule and preference tests
 pnpm build      # static build in dist/
 pnpm preview    # serve the production build
+pnpm tune analyze path/to/ride.gpx   # compare a real ride against the timetable
 ```
+
+`pnpm tune` is the maintainer path for checking the map against a real shuttle
+ride. See [docs/tuning.md](docs/tuning.md) for the three types of evidence it
+reports and how to use them without overfitting a single recording.
 
 ## Debug clock
 
@@ -107,6 +114,8 @@ Source caveats reflected in the app:
 
 - There is no Wilson Center stop in the published timetable. Wilson Center is
   still mapped as an official campus building.
+- The Mel is a real staging area west of Ramseyer, not a published stop. It is
+  the bus origin only; riders board at Ramseyer (RAM).
 - Ericksen is request-only. Call **651-631-5310**.
 - Public Safety's page says the shuttle does not operate during breaks,
   holidays, or chapel. The published table still lists mid-morning trips, so
@@ -175,9 +184,12 @@ src/lib/time.ts             America/Chicago wall clock and formatting
 - `MWF` and `Tue/Thu` are separate published timetables.
 - A trip with a Rosedale time uses the **via** route. A trip without it uses the
   **bypass** route.
-- `busStateAt(now)` returns one of `in-service`, `returning`, `parked`, or `off`.
-  Between trips the bus is animated back to Ramseyer; the return leg is not a
-  published trip and never affects a countdown.
+- `busStateAt(now)` returns one of `in-service`, `returning`, `staging`,
+  `parked`, or `off`. Between trips the bus returns to The Mel, a real staging
+  area just west of Ramseyer. The last 41 seconds before the first published
+  stop are staged: a 10-second move from The Mel to Ramseyer, then a wait. Both
+  numbers come from the recorded 09:52 trip. Staging is a visual/simulation
+  detail; it never changes a published departure or countdown.
 - The map geometry is baked. There is no Overpass/OSRM call at runtime.
 - Both the 2D plan and the 3D scene are the same Three.js campus, route, and
   shuttle; the mode only changes the camera and lighting.
@@ -194,7 +206,7 @@ src/lib/time.ts             America/Chicago wall clock and formatting
 - the finals 11:00 PM typo correction;
 - countdowns, drop-off-only visits, next-service rollover, finals Billy stop;
 - ride estimates for scheduled, reverse, request-only, and exhausted service;
-- bus phases, return-to-Ramseyer behavior, and route geometry;
+- bus phases, return-to-Mel and pre-trip staging behavior, route geometry;
 - 2D/3D overview framing and follow poses;
 - preference normalization, pin limits, and preset validity.
 
@@ -220,6 +232,8 @@ deployment → Source: GitHub Actions**.
   [Open Database License](https://opendatacommons.org/licenses/odbl/).
 - Route geometry: generated once with OSRM from the published stop list; the
   app makes no routing requests at runtime.
+- Staging timing: measured from a rider-recorded 2026-12-02 09:52 trip. The GPX
+  file is not bundled; `pnpm tune` can rerun the comparison on another ride.
 
 ## License
 

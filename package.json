@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "tune": "tsx tools/gpx-tune.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
@@ -26,6 +27,7 @@
     "@types/react-dom": "^19.2.2",
     "@types/three": "^0.181.0",
     "@vitejs/plugin-react": "^5.1.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^7.2.2",
     "vitest": "^4.0.13"

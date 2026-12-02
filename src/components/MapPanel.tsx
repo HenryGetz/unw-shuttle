@@ -49,6 +49,7 @@ function prefersFullLabels(): boolean {
 
 const PHASE_LABEL: Record<BusState['phase'], string> = {
   'in-service': 'In service',
+  staging: 'Staging',
   returning: 'Returning',
   parked: 'Parked',
   off: 'Off duty',
@@ -112,13 +113,15 @@ export function MapPanel({
   const primaryText =
     bus.phase === 'in-service'
       ? `En route to ${nextStopLabel ?? 'the next stop'}${eta ? ` · ${eta}` : ''}`
-      : bus.phase === 'returning'
-        ? `Returning to ${ramStopLabel}`
-        : bus.phase === 'parked'
-          ? `Parked at ${focusLabel ?? ramStopLabel}${nextRamTime ? ` · Next ${nextRamTime}` : ''}`
-          : nextRamTime
-            ? `Off duty · Next ${ramStopLabel} ${nextRamTime}`
-            : 'Off duty · No daytime service';
+      : bus.phase === 'staging'
+        ? `${bus.progress < 1 ? 'Heading to' : 'Waiting at'} ${nextStopLabel ?? ramStopLabel}${eta ? ` · ${eta}` : ''}`
+        : bus.phase === 'returning'
+          ? 'Returning to The Mel'
+          : bus.phase === 'parked'
+            ? `Parked at ${focusLabel ?? 'The Mel'}${nextRamTime ? ` · Next ${nextRamTime}` : ''}`
+            : nextRamTime
+              ? `Off duty · Next ${ramStopLabel} ${nextRamTime}`
+              : 'Off duty · No daytime service';
   const phaseText = PHASE_LABEL[bus.phase];
   const selected = selectedStop ? STOPS[selectedStop] : null;
   const selectedUpcoming = selectedStop ? nextVisits(now, selectedStop, 3) : [];

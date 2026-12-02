@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FINALS_SERVICE, MWF_SERVICE, TR_SERVICE } from '../data/schedule';
 import { ROUTE_BYPASS, ROUTE_VIA } from '../data/route';
 import {
+  STAGING_LEAD_SECONDS,
+  STAGING_MOVE_SECONDS,
   billyStopForService,
   busStateAt,
   getServiceForDate,
@@ -196,26 +198,103 @@ describe('bus position', () => {
     expect(state.secondsToNextStop).toBeGreaterThan(0);
   });
 
-  it('returns to Ramseyer between trips', () => {
+  it('returns to The Mel between trips', () => {
+    const dwell = busStateAt(at('2026-11-23T13:32:30Z'));
+    expect(dwell.phase).toBe('parked');
+    expect(dwell.prevStop).toBe('brc-totino');
+    expect(dwell.label).toBe('Parked at The Billy');
+
     const returning = busStateAt(at('2026-11-23T13:33:00Z'));
     expect(returning.phase).toBe('returning');
-    expect(returning.label).toContain('Returning');
+    expect(returning.label).toBe('Returning to The Mel');
+    expect(returning.nextStop).toBe('ramseyer');
 
-    const parked = busStateAt(at('2026-11-23T13:35:40Z'));
+    const parked = busStateAt(at('2026-11-23T14:00:00Z'));
     expect(parked.phase).toBe('parked');
     expect(parked.prevStop).toBeNull();
     expect(parked.nextStop).toBe('ramseyer');
-    expect(parked.label).toContain('7:36 AM');
+    expect(parked.label).toBe('Parked at The Mel · next trip 8:43 AM');
     expect(parked.route.id).toBe('via');
+    expect(Math.hypot(parked.position.x - 8.0, parked.position.z - 297.8)).toBeLessThan(0.5);
 
     const midMorning = busStateAt(at('2026-11-23T15:17:00Z'));
     expect(midMorning.phase).toBe('parked');
-    expect(midMorning.label).toContain('9:52 AM');
+    expect(midMorning.label).toBe('Parked at The Mel · next trip 9:52 AM');
     expect(midMorning.route.id).toBe('bypass');
 
     const nextTrip = busStateAt(at('2026-11-23T13:37:00Z'));
     expect(nextTrip.phase).toBe('in-service');
     expect(nextTrip.trip?.id).toBe('mwf-2');
+  });
+
+  it('stages from The Mel to Ramseyer before the first published stop', () => {
+    expect(STAGING_LEAD_SECONDS).toBe(41);
+    expect(STAGING_MOVE_SECONDS).toBe(10);
+
+    const start = busStateAt(at('2026-11-23T15:51:19Z'));
+    expect(start.phase).toBe('staging');
+    expect(start.trip?.id).toBe('mwf-5');
+    expect(start.prevStop).toBeNull();
+    expect(start.nextStop).toBe('ramseyer');
+    expect(start.label).toBe('Heading to Ramseyer');
+    expect(start.progress).toBe(0);
+    expect(start.secondsToNextStop).toBe(41);
+    expect(Math.hypot(start.position.x - 8.0, start.position.z - 297.8)).toBeLessThan(0.5);
+
+    const midMove = busStateAt(at('2026-11-23T15:51:24Z'));
+    expect(midMove.phase).toBe('staging');
+    expect(midMove.label).toBe('Heading to Ramseyer');
+    expect(midMove.progress).toBeCloseTo(0.5, 5);
+    expect(Math.hypot(midMove.position.x - 8.0, midMove.position.z - 297.8)).toBeCloseTo(
+      (ROUTE_BYPASS.stopAt.ramseyer ?? 0) / 2,
+      1,
+    );
+
+    const ram = pointAtDistance(ROUTE_BYPASS, ROUTE_BYPASS.stopAt.ramseyer ?? 0);
+    const arrived = busStateAt(at('2026-11-23T15:51:29Z'));
+    expect(arrived.phase).toBe('staging');
+    expect(arrived.progress).toBe(1);
+    expect(arrived.label).toBe('Waiting at Ramseyer');
+    expect(Math.hypot(arrived.position.x - ram.x, arrived.position.z - ram.z)).toBeLessThan(0.01);
+
+    // 09:51:40 is 21 s into the staging window: the 10 s move is over, so the bus waits.
+    const waiting = busStateAt(at('2026-11-23T15:51:40Z'));
+    expect(waiting.phase).toBe('staging');
+    expect(waiting.progress).toBe(1);
+    expect(waiting.label).toBe('Waiting at Ramseyer');
+    expect(Math.hypot(waiting.position.x - ram.x, waiting.position.z - ram.z)).toBeLessThan(0.01);
+
+    const waitingLate = busStateAt(at('2026-11-23T15:51:50Z'));
+    expect(waitingLate.phase).toBe('staging');
+    expect(waitingLate.progress).toBe(1);
+    expect(waitingLate.label).toBe('Waiting at Ramseyer');
+    expect(waitingLate.secondsToNextStop).toBe(10);
+  });
+
+  it('hands a short-turn return directly into staging', () => {
+    const returning = busStateAt(at('2026-11-24T18:43:18Z'));
+    expect(returning.phase).toBe('returning');
+    expect(returning.progress).toBeLessThan(1);
+
+    const staging = busStateAt(at('2026-11-24T18:43:19Z'));
+    expect(staging.phase).toBe('staging');
+    expect(staging.trip?.id).toBe('tr-8');
+    expect(staging.progress).toBe(0);
+    expect(Math.hypot(staging.position.x - 8.0, staging.position.z - 297.8)).toBeLessThan(0.5);
+  });
+
+  it('hands staging off to in-service without moving the bus', () => {
+    const before = busStateAt(at('2026-11-23T15:51:59Z'));
+    const firstStop = busStateAt(at('2026-11-23T15:52:00Z'));
+
+    expect(before.phase).toBe('staging');
+    expect(firstStop.phase).toBe('in-service');
+    expect(firstStop.trip?.id).toBe('mwf-5');
+    expect(firstStop.prevStop).toBe('ramseyer');
+    expect(firstStop.nextStop).toBe('akenson');
+    expect(firstStop.position.x).toBeCloseTo(before.position.x, 10);
+    expect(firstStop.position.z).toBeCloseTo(before.position.z, 10);
+    expect(firstStop.heading).toBeCloseTo(before.heading, 10);
   });
 
   it('parks after the last trip and goes off on weekends', () => {
@@ -224,11 +303,23 @@ describe('bus position', () => {
 
     const late = busStateAt(at('2026-11-23T21:35:00Z'));
     expect(late.phase).toBe('parked');
-    expect(late.label).toContain('3:22 PM');
+    expect(late.label).toBe('Parked at The Mel · service ended 3:22 PM');
+    expect(Math.hypot(late.position.x - 8.0, late.position.z - 297.8)).toBeLessThan(0.5);
 
     const weekend = busStateAt(at('2026-12-05T18:00:00Z'));
     expect(weekend.phase).toBe('off');
     expect(weekend.status).toBe('weekend');
+    expect(Math.hypot(weekend.position.x - 8.0, weekend.position.z - 297.8)).toBeLessThan(0.5);
+  });
+
+  it('starts both route variants at The Mel before Ramseyer', () => {
+    for (const route of [ROUTE_VIA, ROUTE_BYPASS]) {
+      expect(route.stopAt.ramseyer).toBeGreaterThan(30);
+      const start = pointAtDistance(route, 0);
+      expect(Math.hypot(start.x - 8.0, start.z - 297.8)).toBeLessThan(0.5);
+      const ram = pointAtDistance(route, route.stopAt.ramseyer ?? 0);
+      expect(Math.hypot(ram.x - -36.0, ram.z - 299.2)).toBeLessThan(1);
+    }
   });
 
   it('keeps the route point finite and near the selected stop', () => {

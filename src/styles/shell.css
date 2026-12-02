@@ -403,6 +403,11 @@ body {
   box-shadow: 0 0 0 4px var(--gold-soft);
 }
 
+.map-live--staging .map-live__dot {
+  background: var(--gold);
+  box-shadow: 0 0 0 4px var(--gold-soft);
+}
+
 .map-live--parked .map-live__dot {
   background: var(--lavender);
 }

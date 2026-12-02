@@ -41,6 +41,7 @@ const LOOP_LABEL: Record<StopId, string> = {
 
 const PHASE_LABEL: Record<BusState['phase'], string> = {
   'in-service': 'In service',
+  staging: 'Staging',
   returning: 'Returning',
   parked: 'Parked',
   off: 'Off duty',
@@ -221,6 +222,7 @@ function LiveLoop({
   if (span !== null && firstAt !== null) {
     if (bus.phase === 'returning') progress = 1;
     else if (bus.phase === 'parked') progress = bus.nextStop ? 0 : 1;
+    else if (bus.phase === 'staging') progress = 0;
     else if (bus.phase === 'in-service') {
       progress = Math.min(1, Math.max(0, (seconds / 60 - firstAt) / span));
     }
@@ -237,11 +239,19 @@ function LiveLoop({
     const eta =
       bus.secondsToNextStop !== null ? ` · ${formatRelative(bus.secondsToNextStop)}` : '';
     leg = `En route to ${to}${eta}`;
+  } else if (bus.phase === 'staging') {
+    const to = bus.nextStop ? stopShortLabel(bus.nextStop, billyStop) : 'the next stop';
+    const eta =
+      bus.secondsToNextStop !== null ? ` · ${formatRelative(bus.secondsToNextStop)}` : '';
+    leg =
+      bus.progress < 1
+        ? `Heading to ${to} from The Mel${eta}`
+        : `Waiting at ${to} · departs ${firstAt !== null ? formatTime(firstAt) : 'soon'}`;
   } else if (bus.phase === 'returning') {
-    leg = 'Returning to RAM · no passengers';
+    leg = 'Returning to The Mel · no passengers';
   } else if (bus.phase === 'parked') {
     const next = nextDepartures(now, 'ramseyer', 1)[0];
-    const at = bus.prevStop ? stopShortLabel(bus.prevStop, billyStop) : 'RAM';
+    const at = bus.prevStop ? stopShortLabel(bus.prevStop, billyStop) : 'The Mel';
     leg = next
       ? `Parked at ${at} · next RAM departure ${formatTime(next.atMinutes)}`
       : `Parked at ${at} · service finished`;

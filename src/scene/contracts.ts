@@ -28,5 +28,6 @@ export const SCENE_CAMERA_LABEL: Record<SceneCamera, string> = {
  */
 export function busFocusStop(bus: BusState): StopId | null {
   if (bus.phase === 'off') return null;
-  return bus.phase === 'parked' ? bus.prevStop : bus.nextStop;
+  if (bus.phase === 'parked') return bus.prevStop;
+  return bus.nextStop;
 }
