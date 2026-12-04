@@ -21,6 +21,23 @@ body {
   scroll-margin-top: calc(var(--header-height) + 8px);
 }
 
+.calendar-warning {
+  width: min(calc(100% - 2 * var(--gutter)), var(--shell-max));
+  margin: 14px auto 0;
+  border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--line));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--gold) 10%, var(--surface));
+  padding: 10px 14px;
+  color: var(--text-2);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.calendar-warning strong {
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
 /* Compact header ---------------------------------------------------------- */
 
 .site-header.shell-header {

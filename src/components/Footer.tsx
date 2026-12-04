@@ -1,10 +1,12 @@
 import { SCHEDULE_SOURCE } from '../data/schedule';
+import type { CalendarCoverage } from '../lib/schedule';
 import { CAMPUS_TZ, formatDateKey } from '../lib/time';
 
 const PHONE_HREF = `tel:+1${SCHEDULE_SOURCE.phone.replace(/\D/g, '')}`;
 
-export function Footer() {
+export function Footer({ coverage }: { coverage: CalendarCoverage }) {
   const updated = formatDateKey(SCHEDULE_SOURCE.pageUpdated, { weekday: false, year: true });
+  const calendarEnd = formatDateKey(coverage.end, { weekday: false, year: true });
 
   return (
     <footer className="site-footer">
@@ -13,7 +15,7 @@ export function Footer() {
           <p className="site-footer__wordmark">UNW SHUTTLE</p>
           <p className="site-footer__source">
             Source: myUNW Public Safety shuttle schedule · page updated {updated} · finals PDF{' '}
-            {SCHEDULE_SOURCE.finalsPdfUpdated}
+            {SCHEDULE_SOURCE.finalsPdfUpdated} · closure/finals calendar through {calendarEnd}
           </p>
           <p className="site-footer__disclaimer">
             Unofficial project. Not affiliated with the University of Northwestern – St. Paul. Times

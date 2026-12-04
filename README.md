@@ -136,7 +136,9 @@ Source caveats reflected in the app:
 
 The academic calendar drives closures and finals. It is in
 `src/data/calendar.ts`, currently covering through **2027-03-29**. Update that
-file when the next academic year is published.
+file when the next academic year is published. After that date the app shows a
+coverage banner, because it cannot verify breaks or finals beyond the captured
+calendar.
 
 This is an unofficial project. It is not affiliated with UNW or Public Safety.
 Schedules can change; verify with the university before relying on a trip.

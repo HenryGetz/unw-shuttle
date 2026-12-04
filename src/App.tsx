@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNow } from './hooks/useNow';
 import { BILLY_FINALS_STOP, BILLY_REGULAR_STOP } from './data/route';
 import type { StopId } from './data/types';
-import { busStateAt, nextService, serviceInfoAt } from './lib/schedule';
+import { busStateAt, calendarCoverageAt, nextService, serviceInfoAt } from './lib/schedule';
 import { setDefaultCamera, setViewMode, skipOnboarding, useShuttlePrefs } from './lib/prefs';
 import { readDebugState, writeDebugState, type DebugClockState } from './lib/debugClock';
 import { Header } from './components/Header';
@@ -15,6 +15,7 @@ import { MyStops } from './components/MyStops';
 import { TodaySchedule } from './components/TodaySchedule';
 import { AllSchedules } from './components/AllSchedules';
 import { GoodToKnow } from './components/GoodToKnow';
+import { CalendarWarning } from './components/CalendarWarning';
 import { Footer } from './components/Footer';
 import './styles/shell.css';
 import './styles/glance.css';
@@ -26,6 +27,7 @@ export function App() {
   const realNow = useNow(debugClock.at !== null);
   const now = debugClock.at ?? realNow;
   const info = serviceInfoAt(now);
+  const coverage = calendarCoverageAt(now);
   const bus = busStateAt(now);
   const prefs = useShuttlePrefs();
   const [selectedStop, setSelectedStop] = useState<StopId | null>(null);
@@ -86,6 +88,7 @@ export function App() {
       </a>
       <Header info={info} onOpenMyStops={() => setMyStopsOpen(true)} />
       <main className="shell-main" id="main">
+        <CalendarWarning coverage={coverage} />
         <div className="dashboard-hero">
           <GlancePanel
             now={now}
@@ -134,7 +137,7 @@ export function App() {
           <GoodToKnow />
         </div>
       </main>
-      <Footer />
+      <Footer coverage={coverage} />
       <Onboarding open={!prefs.onboarded && !debugClock.enabled} onClose={skipOnboarding} />
       <MyStops open={myStopsOpen} onClose={() => setMyStopsOpen(false)} />
       {debugClock.enabled && (

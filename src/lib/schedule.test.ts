@@ -6,6 +6,7 @@ import {
   STAGING_MOVE_SECONDS,
   billyStopForService,
   busStateAt,
+  calendarCoverageAt,
   getServiceForDate,
   nextDeparture,
   nextDepartures,
@@ -54,6 +55,14 @@ describe('service calendar', () => {
     expect(getServiceForDate('2026-11-28').status).toBe('closure');
     expect(getServiceForDate('2026-11-30').service?.kind).toBe('mwf');
     expect(getServiceForDate('2026-12-05').status).toBe('weekend');
+  });
+
+  it('flags dates past the captured academic calendar', () => {
+    expect(calendarCoverageAt(at('2027-03-29T17:00:00Z'))).toEqual({
+      end: '2027-03-29',
+      known: true,
+    });
+    expect(calendarCoverageAt(at('2027-03-30T17:00:00Z')).known).toBe(false);
   });
 
   it('handles finals, breaks, and holidays', () => {

@@ -1,4 +1,4 @@
-import { CLOSURES, FINALS, inRange } from '../data/calendar';
+import { CALENDAR_COVERAGE_END, CLOSURES, FINALS, inRange } from '../data/calendar';
 import { FINALS_SERVICE, MWF_SERVICE, TR_SERVICE } from '../data/schedule';
 import {
   BILLY_FINALS_STOP,
@@ -70,6 +70,17 @@ export function getServiceForDate(dateKey: string): ServiceInfo {
 export function serviceInfoAt(now: Date): ServiceSnapshot {
   const clock = campusClock(now);
   return { clock, ...getServiceForDate(clock.dateKey) };
+}
+
+export interface CalendarCoverage {
+  end: string;
+  known: boolean;
+}
+
+/** The app falls back to the regular weekday timetable past the captured calendar. */
+export function calendarCoverageAt(now: Date): CalendarCoverage {
+  const { dateKey } = campusClock(now);
+  return { end: CALENDAR_COVERAGE_END, known: dateKey <= CALENDAR_COVERAGE_END };
 }
 
 export function routeForTrip(trip: Trip): RouteVariant {
