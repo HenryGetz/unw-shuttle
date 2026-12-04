@@ -1,4 +1,5 @@
 #!/usr/bin/env tsx
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -8,15 +9,20 @@ import { analyzeRun, type RunAnalysis } from './lib/analysis';
 import { renderConsole } from './lib/console';
 import { renderHtmlReport } from './lib/html';
 import { parseGpx } from './lib/gpx';
+import { DEFAULT_RUNS_DIR, discoverGpxFiles } from './lib/inputs';
 import type { TuningOptions, TuningReport } from './lib/report';
+
+const DEFAULT_JSON_REPORT = 'reports/tuning.json';
+const DEFAULT_HTML_REPORT = 'reports/tuning.html';
 
 const USAGE = `UNW Shuttle GPX tuning
 
 Usage:
-  pnpm tune analyze <gpx...> [options]
+  pnpm tune [analyze] [gpx...] [options]
 
-Commands:
-  analyze    Analyze one or more GPX recordings against the baked route and schedule.
+With no GPX paths, every .gpx under runs/ (recursively) is analyzed. Add a
+recording to runs/ and rerun the command to include it in the averages. With no
+output flags, the command updates ${DEFAULT_JSON_REPORT} and ${DEFAULT_HTML_REPORT}.
 
 Options:
   --route auto|bypass|via       Route selection. Default: auto (lower median cross-track).
@@ -29,16 +35,22 @@ Options:
   -h, --help                    Show this help.
 
 Examples:
+  pnpm tune
   pnpm tune analyze runs/2026-12-02.gpx
-  pnpm tune analyze runs/2026-12-02.gpx --html reports/2026-12-02.html --json reports/2026-12-02.json
+  pnpm tune runs/2026-12-02.gpx --html reports/2026-12-02.html --json reports/2026-12-02.json
 `;
 
 interface CliOptions {
   command: 'analyze';
   files: string[];
+  autoDiscover: boolean;
   tuning: TuningOptions;
   json: string | null;
   html: string | null;
+}
+
+function isGpxPath(value: string): boolean {
+  return value.toLowerCase().endsWith('.gpx');
 }
 
 class UsageError extends Error {}
@@ -75,10 +87,15 @@ function parseCli(argv: string[]): CliOptions | null {
   }
 
   if (parsed.values.help) return null;
-  const [command, ...files] = parsed.positionals;
-  if (command === undefined) throw new UsageError('Missing command. Expected "analyze".');
-  if (command !== 'analyze') throw new UsageError(`Unknown command "${command}". Expected "analyze".`);
-  if (files.length === 0) throw new UsageError('Expected at least one GPX file.');
+  const positionals = parsed.positionals;
+  let files: string[];
+  if (positionals[0] === 'analyze') {
+    files = positionals.slice(1);
+  } else if (positionals.every(isGpxPath)) {
+    files = positionals;
+  } else {
+    throw new UsageError(`Unknown command "${positionals[0]}". Expected "analyze" or GPX paths.`);
+  }
 
   const route = String(parsed.values.route);
   if (route !== 'auto' && route !== 'via' && route !== 'bypass') {
@@ -88,6 +105,7 @@ function parseCli(argv: string[]): CliOptions | null {
   return {
     command: 'analyze',
     files,
+    autoDiscover: files.length === 0,
     tuning: {
       route,
       stopRadiusMeters: parseNumber('--stop-radius', parsed.values['stop-radius'], 45, 1),
@@ -139,19 +157,44 @@ function main(argv: string[]): number {
     return 2;
   }
 
-  const seen = new Set<string>();
+  const files = options.autoDiscover ? discoverGpxFiles() : options.files;
+  if (options.autoDiscover) {
+    if (files.length === 0) {
+      console.error(
+        `No GPX files found under ${DEFAULT_RUNS_DIR}/. Add a recording there or pass explicit paths.`,
+      );
+      return 2;
+    }
+    console.log(
+      `Using ${files.length} GPX file${files.length === 1 ? '' : 's'} from ${DEFAULT_RUNS_DIR}/.\n`,
+    );
+  }
+
+  const seenPaths = new Set<string>();
+  const seenContent = new Map<string, string>();
   const analyses: RunAnalysis[] = [];
   const errors: TuningReport['errors'] = [];
+  const skipped: TuningReport['skipped'] = [];
 
-  for (const file of options.files) {
+  for (const file of files) {
     const absolute = resolve(file);
-    if (seen.has(absolute)) {
+    if (seenPaths.has(absolute)) {
       errors.push({ sourceFile: file, message: 'Duplicate input file.' });
       continue;
     }
-    seen.add(absolute);
+    seenPaths.add(absolute);
     try {
       const xml = readFileSync(file, 'utf8');
+      const contentHash = createHash('sha256').update(xml).digest('hex');
+      const firstSource = seenContent.get(contentHash);
+      if (firstSource !== undefined) {
+        skipped.push({
+          sourceFile: file,
+          message: `Duplicate GPX content (same as ${firstSource}); skipped.`,
+        });
+        continue;
+      }
+      seenContent.set(contentHash, file);
       const track = parseGpx(xml, file);
       analyses.push(analyzeRun(track, options.tuning, file));
     } catch (error) {
@@ -164,6 +207,7 @@ function main(argv: string[]): number {
 
   if (analyses.length === 0) {
     for (const error of errors) console.error(`${error.sourceFile}: ${error.message}`);
+    for (const skip of skipped) console.error(`${skip.sourceFile}: ${skip.message}`);
     return 1;
   }
 
@@ -179,18 +223,22 @@ function main(argv: string[]): number {
       options.tuning.stagingMoveSeconds,
     ),
     errors,
+    skipped,
   };
 
   console.log(renderConsole(report));
 
+  const writeJson = options.json ?? (options.html === null ? DEFAULT_JSON_REPORT : null);
+  const writeHtml = options.html ?? (options.json === null ? DEFAULT_HTML_REPORT : null);
+
   try {
-    if (options.json) {
-      writeOutput(options.json, `${JSON.stringify(report, null, 2)}\n`);
-      console.log(`Wrote JSON: ${options.json}`);
+    if (writeJson) {
+      writeOutput(writeJson, `${JSON.stringify(report, null, 2)}\n`);
+      console.log(`Wrote JSON: ${writeJson}`);
     }
-    if (options.html) {
-      writeOutput(options.html, renderHtmlReport(report, analyses));
-      console.log(`Wrote HTML: ${options.html}`);
+    if (writeHtml) {
+      writeOutput(writeHtml, renderHtmlReport(report, analyses));
+      console.log(`Wrote HTML: ${writeHtml}`);
     }
   } catch (error) {
     console.error(`Failed to write report: ${error instanceof Error ? error.message : String(error)}`);

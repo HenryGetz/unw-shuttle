@@ -18,15 +18,24 @@ when a pattern repeats across runs.
 ## Analyze
 
 ```sh
+pnpm tune
 pnpm tune analyze runs/2026-12-02-0952-bypass.gpx
 pnpm tune analyze runs/2026-12-02-0952-bypass.gpx \
   --json reports/2026-12-02.json \
   --html reports/2026-12-02.html
 ```
 
-Several files can be analyzed together. Per-run details stay separate; the
-JSON `aggregate` section and the console summary combine stop errors, trip fit,
-geometry, staging, and data-quality warnings.
+With no file arguments, `pnpm tune` recursively reads every `.gpx` under
+`runs/`. Drop in a new recording and rerun it; each file is one sample in the
+averages. Duplicate file contents are skipped so a copied recording does not
+count twice. With no output flags it also refreshes `reports/tuning.json` and
+`reports/tuning.html`.
+
+Several files can also be passed explicitly. Per-run details stay separate; the
+JSON `aggregate` section and the console summary average stop errors, dwell,
+schedule deltas, trip fit, route geometry, and staging across all recordings.
+Means use every valid recording equally; censored staging leads are excluded.
+The median and worst-case values remain available as a robustness check.
 
 Useful flags:
 
@@ -38,8 +47,10 @@ Useful flags:
 - `--deviation-threshold <meters>` — sustained cross-track threshold, default
   25 m.
 - `--json <path>` and `--html <path>` — write the machine-readable report and
-  the self-contained printable report. The HTML file has inline CSS and SVG and
-  no external assets.
+  the self-contained printable report. With no output flags, the default paths
+  are `reports/tuning.json` and `reports/tuning.html`; supplying either flag
+  writes only the requested output. The HTML file has inline CSS and SVG and no
+  external assets.
 
 ## Read the report
 
@@ -50,24 +61,29 @@ Useful flags:
   compare against the drop-off estimate, not a departure.
 - **Stops** — a visit needs proximity to the stop and a slow dwell. A fast pass
   through a stop is not a visit. `Dist err` is the closest approach during the
-  visit. Missing stops mean the run did not cover that part of the loop; a
-  single short run is not evidence to delete a stop.
+  visit. The aggregate shows mean distance error, dwell, and schedule delta with
+  the sample count and range; the median is kept beside them. Missing stops mean
+  the run did not cover that part of the loop; a single short run is not
+  evidence to delete a stop.
 - **Geometry** — median/p95/max cross-track error for the whole trace, plus a
-  focused fit for the Akenson loop. Sustained deviations over the threshold are
-  listed with time range, maximum error, and a simplified point set. The route
-  is good when the median stays near the GPS noise floor and deviations are
-  explainable detours rather than a shifted path. The end of a recording often
-  deviates because the tracker keeps running after the bus leaves the route;
-  confirm the time range before editing `src/data/route.json`.
+  focused fit for the Akenson loop. The aggregate reports the mean of each
+  per-run metric alongside the median-of-medians and worst-case values. Sustained
+  deviations over the threshold are listed with time range, maximum error, and a
+  simplified point set. The route is good when the median stays near the GPS
+  noise floor and deviations are explainable detours rather than a shifted path.
+  The end of a recording often deviates because the tracker keeps running after
+  the bus leaves the route; confirm the time range before editing
+  `src/data/route.json`.
 - **Staging** — detects the last point at The Mel before the Ramseyer arrival,
   reports movement duration and lead before the published Ramseyer departure,
   and compares both with `STAGING_LEAD_SECONDS` and `STAGING_MOVE_SECONDS` in
-  `src/lib/schedule.ts`. The recommendation keeps the current value when the
-  observed value is within 5 seconds; otherwise it suggests rounding the
-  observed value to the nearest 5 seconds. A bus that moves after its published
-  departure produces a negative lead; that observation is **censored**, not a
-  reason to shorten the lead, and it is excluded from multi-run lead medians.
-  The check needs a recording that starts at The Mel before the bus moves.
+  `src/lib/schedule.ts`. The aggregate recommendation uses the mean of all valid
+  observations and keeps the current value when within 5 seconds; otherwise it
+  suggests rounding to the nearest 5 seconds. Median values are printed next to
+  the means. A bus that moves after its published departure produces a negative
+  lead; that observation is **censored**, not a reason to shorten the lead, and
+  it is excluded from the lead mean. The check needs a recording that starts at
+  The Mel before the bus moves.
 - **Sanity** — gaps over 15 seconds and implausibly fast jumps are listed. Treat
   stop timing inside a long gap as approximate; do not tune the route or
   schedule from a run whose timing is mostly gaps.

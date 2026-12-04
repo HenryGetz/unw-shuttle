@@ -120,6 +120,12 @@ export function projectToRoute(route: PreparedRoute, point: LocalPoint): RoutePr
   return best as RouteProjection;
 }
 
+export function mean(values: readonly number[]): number {
+  return values.length === 0
+    ? 0
+    : values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 export function median(values: readonly number[]): number {
   return percentile(values, 50);
 }

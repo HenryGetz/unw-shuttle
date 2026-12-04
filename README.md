@@ -51,12 +51,15 @@ pnpm dev        # http://localhost:5180
 pnpm test       # schedule and preference tests
 pnpm build      # static build in dist/
 pnpm preview    # serve the production build
-pnpm tune analyze path/to/ride.gpx   # compare a real ride against the timetable
+pnpm tune                            # average runs/*.gpx and refresh reports/
+pnpm tune analyze path/to/ride.gpx   # compare a specific ride
 ```
 
-`pnpm tune` is the maintainer path for checking the map against a real shuttle
-ride. See [docs/tuning.md](docs/tuning.md) for the three types of evidence it
-reports and how to use them without overfitting a single recording.
+`pnpm tune` is the maintainer path for checking the map against real shuttle
+rides. Drop GPX recordings in `runs/` and rerun it; the aggregate averages every
+file and writes `reports/tuning.json` plus a printable `reports/tuning.html`.
+See [docs/tuning.md](docs/tuning.md) for the evidence it reports and how to use
+it without overfitting a single recording.
 
 ## Debug clock
 

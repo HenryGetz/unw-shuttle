@@ -194,12 +194,16 @@ export interface AggregateStopReport {
   stopId: StopId;
   label: string;
   visitCount: number;
+  meanDistanceErrorMeters: number;
   medianDistanceErrorMeters: number;
   maxDistanceErrorMeters: number;
+  meanDwellSeconds: number;
   medianDwellSeconds: number;
   scheduleSampleCount: number;
   medianScheduleDeltaSeconds: number | null;
   meanScheduleDeltaSeconds: number | null;
+  minScheduleDeltaSeconds: number | null;
+  maxScheduleDeltaSeconds: number | null;
 }
 
 export interface AggregateReport {
@@ -210,15 +214,35 @@ export interface AggregateReport {
     tripLabel: string | null;
     maeSeconds: number | null;
   }[];
+  tripAverages: {
+    matchedRunCount: number;
+    meanMaeSeconds: number | null;
+    meanBiasSeconds: number | null;
+    meanMaxAbsDeltaSeconds: number | null;
+  };
+  schedule: {
+    sampleCount: number;
+    meanDeltaSeconds: number | null;
+    medianDeltaSeconds: number | null;
+    minDeltaSeconds: number | null;
+    maxDeltaSeconds: number | null;
+  };
   stops: AggregateStopReport[];
   geometry: {
+    meanMedianCrossTrackMeters: number;
+    meanP95CrossTrackMeters: number;
+    meanMaxCrossTrackMeters: number;
+    meanMeanCrossTrackMeters: number;
     medianOfMediansMeters: number;
     worstP95Meters: number;
     worstMaxMeters: number;
   };
   staging: {
     sampleCount: number;
+    leadSampleCount: number;
     leadCensoredRuns: number;
+    meanMovementSeconds: number | null;
+    meanLeadSeconds: number | null;
     medianMovementSeconds: number | null;
     medianLeadSeconds: number | null;
     configuredLeadSeconds: number;
@@ -240,6 +264,7 @@ export interface TuningReport {
   runs: RunReport[];
   aggregate: AggregateReport;
   errors: { sourceFile: string; message: string }[];
+  skipped: { sourceFile: string; message: string }[];
 }
 
 export interface RunMap {

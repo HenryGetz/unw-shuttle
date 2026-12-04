@@ -191,11 +191,47 @@ function renderRun(run: RunReport): string[] {
   return lines;
 }
 
+function deltaRange(
+  min: number | null,
+  max: number | null,
+  sampleCount: number,
+): string {
+  return sampleCount > 1 && min !== null && max !== null
+    ? `, range ${formatDelta(min)}…${formatDelta(max)}`
+    : '';
+}
+
 function renderAggregate(aggregate: AggregateReport): string[] {
-  const lines: string[] = ['', `Aggregate (${aggregate.runCount} run${aggregate.runCount === 1 ? '' : 's'})`];
+  const lines: string[] = [
+    '',
+    `Average across ${aggregate.runCount} run${aggregate.runCount === 1 ? '' : 's'}`,
+  ];
   for (const trip of aggregate.trips) {
     lines.push(
       `  ${trip.sourceFile}: ${trip.tripLabel ?? 'no trip'}${trip.maeSeconds === null ? '' : ` (MAE ${formatDuration(trip.maeSeconds)})`}`,
+    );
+  }
+  const tripAverages = aggregate.tripAverages;
+  if (tripAverages.matchedRunCount > 0) {
+    lines.push(
+      `  Trip fit: mean MAE ${formatDuration(tripAverages.meanMaeSeconds ?? 0)}, mean bias ${formatDelta(
+        tripAverages.meanBiasSeconds,
+      )}, mean max ${formatDuration(tripAverages.meanMaxAbsDeltaSeconds ?? 0)} (${tripAverages.matchedRunCount} matched run${
+        tripAverages.matchedRunCount === 1 ? '' : 's'
+      })`,
+    );
+  }
+  if (aggregate.schedule.sampleCount > 0) {
+    lines.push(
+      `  Schedule: mean Δ ${formatDelta(
+        aggregate.schedule.meanDeltaSeconds,
+      )}, median ${formatDelta(aggregate.schedule.medianDeltaSeconds)}${deltaRange(
+        aggregate.schedule.minDeltaSeconds,
+        aggregate.schedule.maxDeltaSeconds,
+        aggregate.schedule.sampleCount,
+      )} (${aggregate.schedule.sampleCount} sample${
+        aggregate.schedule.sampleCount === 1 ? '' : 's'
+      })`,
     );
   }
   if (aggregate.stops.length > 0) {
@@ -204,37 +240,51 @@ function renderAggregate(aggregate: AggregateReport): string[] {
       const schedule =
         stop.scheduleSampleCount === 0
           ? 'no schedule samples'
-          : `${stop.scheduleSampleCount} schedule sample(s), median Δ ${formatDelta(
-              stop.medianScheduleDeltaSeconds,
+          : `${stop.scheduleSampleCount} schedule sample(s), mean Δ ${formatDelta(
+              stop.meanScheduleDeltaSeconds,
+            )}, median Δ ${formatDelta(stop.medianScheduleDeltaSeconds)}${deltaRange(
+              stop.minScheduleDeltaSeconds,
+              stop.maxScheduleDeltaSeconds,
+              stop.scheduleSampleCount,
             )}`;
       lines.push(
-        `    ${stop.label}: ${stop.visitCount} visit(s), median dist ${formatMeters(
-          stop.medianDistanceErrorMeters,
-        )}, max ${formatMeters(stop.maxDistanceErrorMeters)}, median dwell ${formatDuration(
-          stop.medianDwellSeconds,
-        )}, ${schedule}`,
+        `    ${stop.label}: ${stop.visitCount} visit(s), mean dist ${formatMeters(
+          stop.meanDistanceErrorMeters,
+        )} (median ${formatMeters(stop.medianDistanceErrorMeters)}, max ${formatMeters(
+          stop.maxDistanceErrorMeters,
+        )}), mean dwell ${formatDuration(
+          stop.meanDwellSeconds,
+        )} (median ${formatDuration(stop.medianDwellSeconds)}), ${schedule}`,
       );
     }
   }
   lines.push(
-    `  Geometry: median-of-medians ${formatMeters(
+    `  Geometry: mean of medians ${formatMeters(
+      aggregate.geometry.meanMedianCrossTrackMeters,
+    )}, mean p95 ${formatMeters(
+      aggregate.geometry.meanP95CrossTrackMeters,
+    )}, mean max ${formatMeters(
+      aggregate.geometry.meanMaxCrossTrackMeters,
+    )}; median-of-medians ${formatMeters(
       aggregate.geometry.medianOfMediansMeters,
     )}, worst p95 ${formatMeters(aggregate.geometry.worstP95Meters)}, worst max ${formatMeters(
       aggregate.geometry.worstMaxMeters,
     )}`,
   );
   const staging = aggregate.staging;
-  if (staging.medianMovementSeconds !== null) {
+  if (staging.meanMovementSeconds !== null) {
     const lead =
-      staging.medianLeadSeconds === null
+      staging.meanLeadSeconds === null
         ? staging.leadCensoredRuns > 0
           ? `lead not observable (${staging.leadCensoredRuns} censored run${
               staging.leadCensoredRuns === 1 ? '' : 's'
             } excluded)`
           : 'lead unavailable'
-        : `median lead ${formatDuration(staging.medianLeadSeconds)} vs ${
-            staging.configuredLeadSeconds
-          }s (${staging.leadAction})${
+        : `mean lead ${formatDuration(staging.meanLeadSeconds)} (median ${formatDuration(
+            staging.medianLeadSeconds ?? 0,
+          )}, ${staging.leadSampleCount} sample${
+            staging.leadSampleCount === 1 ? '' : 's'
+          }) vs ${staging.configuredLeadSeconds}s (${staging.leadAction})${
             staging.leadCensoredRuns > 0
               ? `, ${staging.leadCensoredRuns} censored run${
                   staging.leadCensoredRuns === 1 ? '' : 's'
@@ -242,7 +292,13 @@ function renderAggregate(aggregate: AggregateReport): string[] {
               : ''
           }`;
     lines.push(
-      `  Staging: median move ${formatDuration(staging.medianMovementSeconds)} vs ${staging.configuredMoveSeconds}s (${staging.moveAction}), ${lead}`,
+      `  Staging: mean move ${formatDuration(
+        staging.meanMovementSeconds,
+      )} (median ${formatDuration(
+        staging.medianMovementSeconds ?? 0,
+      )}, ${staging.sampleCount} sample${
+        staging.sampleCount === 1 ? '' : 's'
+      }) vs ${staging.configuredMoveSeconds}s (${staging.moveAction}), ${lead}`,
     );
   }
   if (aggregate.suggestions.length > 0) {
@@ -263,6 +319,12 @@ export function renderConsole(report: TuningReport): string {
   if (report.errors.length > 0) {
     lines.push('Errors');
     for (const error of report.errors) lines.push(`  ${error.sourceFile}: ${error.message}`);
+    lines.push('');
+  }
+
+  if (report.skipped.length > 0) {
+    lines.push('Skipped');
+    for (const skip of report.skipped) lines.push(`  ${skip.sourceFile}: ${skip.message}`);
     lines.push('');
   }
 

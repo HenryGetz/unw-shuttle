@@ -209,49 +209,85 @@ function aggregateSection(report: TuningReport): string {
   const aggregate = report.aggregate;
   if (aggregate.runCount <= 1) return '';
   const leadSummary =
-    aggregate.staging.medianLeadSeconds === null
+    aggregate.staging.meanLeadSeconds === null
       ? aggregate.staging.leadCensoredRuns > 0
         ? `lead not observable (${aggregate.staging.leadCensoredRuns} censored run${
             aggregate.staging.leadCensoredRuns === 1 ? '' : 's'
           } excluded)`
         : 'lead unavailable'
-      : `median lead ${esc(formatDuration(aggregate.staging.medianLeadSeconds))} vs ${
-          aggregate.staging.configuredLeadSeconds
-        }s (${esc(aggregate.staging.leadAction)})${
+      : `mean lead ${esc(formatDuration(aggregate.staging.meanLeadSeconds))} (median ${esc(
+          formatDuration(aggregate.staging.medianLeadSeconds ?? 0),
+        )}, ${aggregate.staging.leadSampleCount} sample${
+          aggregate.staging.leadSampleCount === 1 ? '' : 's'
+        }) vs ${aggregate.staging.configuredLeadSeconds}s (${esc(aggregate.staging.leadAction)})${
           aggregate.staging.leadCensoredRuns > 0
             ? `; ${aggregate.staging.leadCensoredRuns} censored run${
                 aggregate.staging.leadCensoredRuns === 1 ? '' : 's'
               } excluded`
             : ''
         }`;
+  const scheduleRange =
+    aggregate.schedule.sampleCount > 1 &&
+    aggregate.schedule.minDeltaSeconds !== null &&
+    aggregate.schedule.maxDeltaSeconds !== null
+      ? `, range ${esc(formatDelta(aggregate.schedule.minDeltaSeconds))}…${esc(
+          formatDelta(aggregate.schedule.maxDeltaSeconds),
+        )}`
+      : '';
   return `<section class="aggregate">
-    <h2>Aggregate (${aggregate.runCount} runs)</h2>
+    <h2>Average across ${aggregate.runCount} runs</h2>
+    ${aggregate.schedule.sampleCount > 0
+      ? `<p class="body"><strong>Schedule:</strong> mean Δ ${esc(
+          formatDelta(aggregate.schedule.meanDeltaSeconds),
+        )}, median ${esc(formatDelta(aggregate.schedule.medianDeltaSeconds))}${scheduleRange} (${aggregate.schedule.sampleCount} samples).</p>`
+      : ''}
+    ${aggregate.tripAverages.matchedRunCount > 0
+      ? `<p class="body"><strong>Trip fit:</strong> mean MAE ${esc(
+          formatDuration(aggregate.tripAverages.meanMaeSeconds ?? 0),
+        )}, mean bias ${esc(formatDelta(aggregate.tripAverages.meanBiasSeconds))}, mean max ${esc(
+          formatDuration(aggregate.tripAverages.meanMaxAbsDeltaSeconds ?? 0),
+        )} (${aggregate.tripAverages.matchedRunCount} matched runs).</p>`
+      : ''}
     <table class="data compact">
-      <thead><tr><th>Stop</th><th>Visits</th><th>Median dist err</th><th>Max dist err</th><th>Median dwell</th><th>Schedule samples</th><th>Median delta</th></tr></thead>
+      <thead><tr><th>Stop</th><th>Visits</th><th>Dist err (mean / max)</th><th>Mean dwell</th><th>Δ samples</th><th>Mean Δ</th><th>Median Δ</th></tr></thead>
       <tbody>${aggregate.stops
         .map(
           (stop) => `<tr>
             <th scope="row">${esc(stop.label)}</th>
             <td>${stop.visitCount}</td>
-            <td>${esc(formatMeters(stop.medianDistanceErrorMeters))}</td>
-            <td>${esc(formatMeters(stop.maxDistanceErrorMeters))}</td>
-            <td>${esc(formatDuration(stop.medianDwellSeconds))}</td>
+            <td>${esc(formatMeters(stop.meanDistanceErrorMeters))} / ${esc(
+              formatMeters(stop.maxDistanceErrorMeters),
+            )}</td>
+            <td>${esc(formatDuration(stop.meanDwellSeconds))}</td>
             <td>${stop.scheduleSampleCount}</td>
+            <td>${esc(formatDelta(stop.meanScheduleDeltaSeconds))}</td>
             <td>${esc(formatDelta(stop.medianScheduleDeltaSeconds))}</td>
           </tr>`,
         )
         .join('')}</tbody>
     </table>
-    <p class="body"><strong>Geometry:</strong> median-of-medians ${esc(
+    <p class="body"><strong>Geometry:</strong> mean of medians ${esc(
+      formatMeters(aggregate.geometry.meanMedianCrossTrackMeters),
+    )}, mean p95 ${esc(
+      formatMeters(aggregate.geometry.meanP95CrossTrackMeters),
+    )}, mean max ${esc(
+      formatMeters(aggregate.geometry.meanMaxCrossTrackMeters),
+    )}; median-of-medians ${esc(
       formatMeters(aggregate.geometry.medianOfMediansMeters),
     )}, worst p95 ${esc(formatMeters(aggregate.geometry.worstP95Meters))}, worst max ${esc(
       formatMeters(aggregate.geometry.worstMaxMeters),
     )}.</p>
-    <p class="body"><strong>Staging:</strong> median move ${esc(
-      formatDuration(aggregate.staging.medianMovementSeconds ?? 0),
-    )} vs ${aggregate.staging.configuredMoveSeconds}s (${esc(
-      aggregate.staging.moveAction,
-    )}); ${leadSummary}.</p>
+    ${aggregate.staging.meanMovementSeconds === null
+      ? ''
+      : `<p class="body"><strong>Staging:</strong> mean move ${esc(
+          formatDuration(aggregate.staging.meanMovementSeconds),
+        )} (median ${esc(
+          formatDuration(aggregate.staging.medianMovementSeconds ?? 0),
+        )}, ${aggregate.staging.sampleCount} sample${
+          aggregate.staging.sampleCount === 1 ? '' : 's'
+        }) vs ${aggregate.staging.configuredMoveSeconds}s (${esc(
+          aggregate.staging.moveAction,
+        )}); ${leadSummary}.</p>`}
   </section>`;
 }
 
@@ -325,10 +361,14 @@ export function renderHtmlReport(
   const runSections = report.runs
     .map((run) => runSection(run, maps.get(run.sourceFile)))
     .join('\n');
+  const inputIssues = [
+    ...report.errors.map((error) => `${error.sourceFile}: ${error.message}`),
+    ...report.skipped.map((skip) => `${skip.sourceFile}: ${skip.message}`),
+  ];
   const errorSection =
-    report.errors.length > 0
-      ? `<section class="aggregate"><h2>Errors</h2><ul class="warnings">${report.errors
-          .map((error) => `<li>${esc(error.sourceFile)}: ${esc(error.message)}</li>`)
+    inputIssues.length > 0
+      ? `<section class="aggregate"><h2>Input issues</h2><ul class="warnings">${inputIssues
+          .map((issue) => `<li>${esc(issue)}</li>`)
           .join('')}</ul></section>`
       : '';
 
