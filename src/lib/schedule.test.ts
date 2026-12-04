@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FINALS_SERVICE, MWF_SERVICE, TR_SERVICE } from '../data/schedule';
-import { ROUTE_BYPASS, ROUTE_VIA } from '../data/route';
+import { ROUTE_BYPASS, ROUTE_VIA, STOP_POINTS } from '../data/route';
 import {
   STAGING_LEAD_SECONDS,
   STAGING_MOVE_SECONDS,
@@ -105,7 +105,7 @@ describe('schedule data', () => {
     expect(routeForTrip(MWF_SERVICE.trips[4])).toBe(ROUTE_BYPASS);
     expect(timedStops(MWF_SERVICE.trips[4], ROUTE_BYPASS).map((stop) => stop.id)).not.toContain('rosedale');
     expect(ROUTE_BYPASS.stopAt.rosedale).toBeUndefined();
-    expect(ROUTE_VIA.stopAt.rosedale).toBeGreaterThan(1000);
+    expect(ROUTE_VIA.stopAt.rosedale).toBeGreaterThan(800);
   });
 
   it('corrects the finals PDF 11:00 PM typo', () => {
@@ -323,8 +323,9 @@ describe('bus position', () => {
   });
 
   it('keeps the route point finite and near the selected stop', () => {
+    const stop = STOP_POINTS.rosedale;
     const point = pointAtDistance(ROUTE_VIA, ROUTE_VIA.stopAt.rosedale ?? 0);
     expect(Number.isFinite(point.heading)).toBe(true);
-    expect(Math.hypot(point.x - -175.7, point.z - 1254.1)).toBeLessThan(20);
+    expect(Math.hypot(point.x - stop.x, point.z - stop.z)).toBeLessThan(20);
   });
 });

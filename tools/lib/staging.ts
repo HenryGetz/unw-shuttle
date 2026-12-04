@@ -13,6 +13,8 @@ export interface StagingOptions {
 export interface StagingResult {
   available: boolean;
   reason: string | null;
+  /** The recording moved after its published departure, so lead is not observable. */
+  leadCensored: boolean;
   stagingPoint: { x: number; z: number } | null;
   movementStartMs: number | null;
   arrivalMs: number | null;
@@ -54,6 +56,7 @@ export function inferStaging(
   const unavailable = (reason: string): StagingResult => ({
     available: false,
     reason,
+    leadCensored: false,
     stagingPoint: null,
     movementStartMs: null,
     arrivalMs: null,
@@ -115,14 +118,27 @@ export function inferStaging(
     }
   }
 
-  const lead = recommendStaging(leadBeforeScheduledDepartureSeconds, options.configuredLeadSeconds);
+  // A bus that moves after its published departure is late, not evidence for a
+  // shorter pre-departure lead. Keep the configured value and exclude this run
+  // from aggregate lead recommendations.
+  const leadCensored = leadBeforeScheduledDepartureSeconds < 0;
+  const lead = leadCensored
+    ? {
+        action: 'none' as const,
+        suggested: options.configuredLeadSeconds,
+        delta: leadBeforeScheduledDepartureSeconds - options.configuredLeadSeconds,
+      }
+    : recommendStaging(leadBeforeScheduledDepartureSeconds, options.configuredLeadSeconds);
   const move = recommendStaging(movementDurationSeconds, options.configuredMoveSeconds);
+  const leadRationale = leadCensored
+    ? `Observed lead ${round(leadBeforeScheduledDepartureSeconds, 1)}s is censored: the bus moves after its published departure, so it does not show pre-departure staging; keep STAGING_LEAD_SECONDS=${options.configuredLeadSeconds}.`
+    : `Observed lead ${round(leadBeforeScheduledDepartureSeconds, 1)}s vs STAGING_LEAD_SECONDS=${
+        options.configuredLeadSeconds
+      } (${lead.delta >= 0 ? '+' : ''}${round(lead.delta, 1)}s) — ${
+        lead.action === 'keep' ? `keep ${options.configuredLeadSeconds}s` : `consider ${lead.suggested}s`
+      }.`;
   const rationale = [
-    `Observed lead ${round(leadBeforeScheduledDepartureSeconds, 1)}s vs STAGING_LEAD_SECONDS=${
-      options.configuredLeadSeconds
-    } (${lead.delta >= 0 ? '+' : ''}${round(lead.delta, 1)}s) — ${
-      lead.action === 'keep' ? `keep ${options.configuredLeadSeconds}s` : `consider ${lead.suggested}s`
-    }.`,
+    leadRationale,
     `Observed move ${round(movementDurationSeconds, 1)}s vs STAGING_MOVE_SECONDS=${
       options.configuredMoveSeconds
     } (${move.delta >= 0 ? '+' : ''}${round(move.delta, 1)}s) — ${
@@ -133,6 +149,7 @@ export function inferStaging(
   return {
     available: true,
     reason: null,
+    leadCensored,
     stagingPoint: { x: stagingPoint[0], z: stagingPoint[1] },
     movementStartMs: start.timeMs,
     arrivalMs,

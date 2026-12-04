@@ -63,9 +63,11 @@ Useful flags:
   reports movement duration and lead before the published Ramseyer departure,
   and compares both with `STAGING_LEAD_SECONDS` and `STAGING_MOVE_SECONDS` in
   `src/lib/schedule.ts`. The recommendation keeps the current value when the
-  observed value is less than 5 seconds away; otherwise it suggests rounding
-  the observed value to the nearest 5 seconds. The check needs a recording that
-  starts at The Mel.
+  observed value is within 5 seconds; otherwise it suggests rounding the
+  observed value to the nearest 5 seconds. A bus that moves after its published
+  departure produces a negative lead; that observation is **censored**, not a
+  reason to shorten the lead, and it is excluded from multi-run lead medians.
+  The check needs a recording that starts at The Mel before the bus moves.
 - **Sanity** — gaps over 15 seconds and implausibly fast jumps are listed. Treat
   stop timing inside a long gap as approximate; do not tune the route or
   schedule from a run whose timing is mostly gaps.

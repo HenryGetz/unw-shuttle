@@ -58,6 +58,7 @@ describe('inferStaging', () => {
     );
 
     expect(result.available).toBe(true);
+    expect(result.leadCensored).toBe(false);
     expect(result.movementStartMs).toBe(START_MS + 10_000);
     expect(result.arrivalMs).toBe(START_MS + 20_000);
     expect(result.movementDurationSeconds).toBe(10);
@@ -69,6 +70,41 @@ describe('inferStaging', () => {
     expect(result.suggestedMoveSeconds).toBe(10);
     expect(result.leadAction).toBe('keep');
     expect(result.moveAction).toBe('keep');
+  });
+
+  it('censors a negative lead when the bus moves after the published departure', () => {
+    const lateStart = Date.parse('2026-12-04T14:56:22Z');
+    const trace = buildTrace(
+      framesToGpxPoints(
+        [
+          { x: 8, z: 297.8, seconds: 0 },
+          { x: 8, z: 297.8, seconds: 10 },
+          { x: 8, z: 297.8, seconds: 20 },
+          { x: RAM.x, z: RAM.z, seconds: 28 },
+          { x: RAM.x, z: RAM.z, seconds: 37 },
+        ],
+        ROUTE_ORIGIN,
+        lateStart,
+      ),
+      ROUTES.bypass,
+      ROUTE_ORIGIN,
+    );
+
+    const result = inferStaging(
+      trace,
+      [ramseyerVisit(lateStart + 28_000, lateStart + 37_000)],
+      MWF_SERVICE.trips.find((trip) => trip.id === 'mwf-4')!,
+      { configuredLeadSeconds: 41, configuredMoveSeconds: 10 },
+    );
+
+    expect(result.available).toBe(true);
+    expect(result.leadCensored).toBe(true);
+    expect(result.leadBeforeScheduledDepartureSeconds).toBe(-42);
+    expect(result.leadAction).toBe('none');
+    expect(result.suggestedLeadSeconds).toBe(41);
+    expect(result.movementDurationSeconds).toBe(8);
+    expect(result.moveAction).toBe('keep');
+    expect(result.rationale).toMatch(/censored/);
   });
 
   it('returns an explicit reason when the recording does not start at The Mel', () => {

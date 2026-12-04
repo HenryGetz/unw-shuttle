@@ -141,10 +141,14 @@ function runSection(run: RunReport, map: RunMap | undefined): string {
         <div><span>Move</span><strong>${esc(formatDuration(staging.movementDurationSeconds ?? 0))}</strong><small>${esc(
           formatMeters(staging.movementDistanceMeters ?? 0),
         )}</small></div>
-        <div><span>Lead</span><strong>${esc(formatDuration(staging.leadBeforeScheduledDepartureSeconds ?? 0))}</strong><small>before ${esc(
-          staging.scheduledDepartureLabel ?? '—',
-        )}</small></div>
-        <div><span>Wait</span><strong>${esc(formatDuration(staging.waitBeforeScheduledDepartureSeconds ?? 0))}</strong><small>at Ramseyer</small></div>
+        <div><span>Lead</span><strong>${esc(formatDuration(staging.leadBeforeScheduledDepartureSeconds ?? 0))}</strong><small>${
+          staging.leadCensored ? 'censored · ' : ''
+        }before ${esc(staging.scheduledDepartureLabel ?? '—')}</small></div>
+        <div><span>Wait</span><strong>${
+          staging.leadCensored
+            ? '—'
+            : esc(formatDuration(staging.waitBeforeScheduledDepartureSeconds ?? 0))
+        }</strong><small>${staging.leadCensored ? 'after departure' : 'at Ramseyer'}</small></div>
         <div><span>Departed</span><strong>${esc(staging.observedDepartureCampus ?? '—')}</strong><small>${esc(
           formatDelta(staging.observedDepartureDeltaSeconds),
         )}</small></div>
@@ -204,6 +208,22 @@ function runSection(run: RunReport, map: RunMap | undefined): string {
 function aggregateSection(report: TuningReport): string {
   const aggregate = report.aggregate;
   if (aggregate.runCount <= 1) return '';
+  const leadSummary =
+    aggregate.staging.medianLeadSeconds === null
+      ? aggregate.staging.leadCensoredRuns > 0
+        ? `lead not observable (${aggregate.staging.leadCensoredRuns} censored run${
+            aggregate.staging.leadCensoredRuns === 1 ? '' : 's'
+          } excluded)`
+        : 'lead unavailable'
+      : `median lead ${esc(formatDuration(aggregate.staging.medianLeadSeconds))} vs ${
+          aggregate.staging.configuredLeadSeconds
+        }s (${esc(aggregate.staging.leadAction)})${
+          aggregate.staging.leadCensoredRuns > 0
+            ? `; ${aggregate.staging.leadCensoredRuns} censored run${
+                aggregate.staging.leadCensoredRuns === 1 ? '' : 's'
+              } excluded`
+            : ''
+        }`;
   return `<section class="aggregate">
     <h2>Aggregate (${aggregate.runCount} runs)</h2>
     <table class="data compact">
@@ -231,9 +251,7 @@ function aggregateSection(report: TuningReport): string {
       formatDuration(aggregate.staging.medianMovementSeconds ?? 0),
     )} vs ${aggregate.staging.configuredMoveSeconds}s (${esc(
       aggregate.staging.moveAction,
-    )}); median lead ${esc(formatDuration(aggregate.staging.medianLeadSeconds ?? 0))} vs ${
-      aggregate.staging.configuredLeadSeconds
-    }s (${esc(aggregate.staging.leadAction)}).</p>
+    )}); ${leadSummary}.</p>
   </section>`;
 }
 

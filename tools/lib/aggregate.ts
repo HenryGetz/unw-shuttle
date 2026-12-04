@@ -60,7 +60,9 @@ export function aggregateRuns(
   const movementSeconds = stagingRuns
     .map((run) => run.staging.movementDurationSeconds)
     .filter((value): value is number => value !== null);
+  const leadCensoredRuns = stagingRuns.filter((run) => run.staging.leadCensored).length;
   const leadSeconds = stagingRuns
+    .filter((run) => !run.staging.leadCensored)
     .map((run) => run.staging.leadBeforeScheduledDepartureSeconds)
     .filter((value): value is number => value !== null);
   const medianMovementSeconds = medianOrNull(movementSeconds);
@@ -88,6 +90,7 @@ export function aggregateRuns(
     },
     staging: {
       sampleCount: movementSeconds.length,
+      leadCensoredRuns,
       medianMovementSeconds,
       medianLeadSeconds,
       configuredLeadSeconds,

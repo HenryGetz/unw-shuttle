@@ -206,6 +206,7 @@ function buildStagingReport(staging: StagingResult): StagingReport {
   return {
     available: staging.available,
     reason: staging.reason,
+    leadCensored: staging.leadCensored,
     stagingPoint: staging.stagingPoint,
     movementStart: iso(staging.movementStartMs),
     movementStartCampus: campus(staging.movementStartMs),

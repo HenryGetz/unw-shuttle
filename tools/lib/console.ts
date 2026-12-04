@@ -53,20 +53,31 @@ function stagingLines(run: RunReport): string[] {
   if (!staging.available) {
     return [`Staging: unavailable — ${staging.reason ?? 'no pre-trip movement detected'}.`];
   }
+  const leadLine = staging.leadCensored
+    ? `  Lead not observable: the bus moved after the published ${staging.scheduledDepartureLabel} departure; departed ${staging.observedDepartureCampus} (${formatDelta(
+        staging.observedDepartureDeltaSeconds,
+      )}).`
+    : `  Lead ${formatDuration(
+        staging.leadBeforeScheduledDepartureSeconds ?? 0,
+      )} before the published ${staging.scheduledDepartureLabel} departure; waited ${formatDuration(
+        staging.waitBeforeScheduledDepartureSeconds ?? 0,
+      )}; departed ${staging.observedDepartureCampus} (${formatDelta(
+        staging.observedDepartureDeltaSeconds,
+      )}).`;
   return [
     `Staging: The Mel ${staging.movementStartCampus} → Ramseyer ${staging.arrivalCampus} (${formatDuration(
       staging.movementDurationSeconds ?? 0,
     )}, ${formatMeters(staging.movementDistanceMeters ?? 0)})`,
-    `  Lead ${formatDuration(
-      staging.leadBeforeScheduledDepartureSeconds ?? 0,
-    )} before the published ${staging.scheduledDepartureLabel} departure; waited ${formatDuration(
-      staging.waitBeforeScheduledDepartureSeconds ?? 0,
-    )}; departed ${staging.observedDepartureCampus} (${formatDelta(
-      staging.observedDepartureDeltaSeconds,
-    )}).`,
+    leadLine,
     `  STAGING_LEAD_SECONDS=${staging.configuredLeadSeconds}: observed lead ${formatDuration(
       staging.leadBeforeScheduledDepartureSeconds ?? 0,
-    )} → ${staging.leadAction === 'keep' ? 'keep' : `consider ${staging.suggestedLeadSeconds}s`}; ` +
+    )} → ${
+      staging.leadCensored
+        ? `censored, keep ${staging.configuredLeadSeconds}s`
+        : staging.leadAction === 'keep'
+          ? 'keep'
+          : `consider ${staging.suggestedLeadSeconds}s`
+    }; ` +
       `STAGING_MOVE_SECONDS=${staging.configuredMoveSeconds}: observed move ${formatDuration(
         staging.movementDurationSeconds ?? 0,
       )} → ${staging.moveAction === 'keep' ? 'keep' : `consider ${staging.suggestedMoveSeconds}s`}.`,
@@ -214,10 +225,24 @@ function renderAggregate(aggregate: AggregateReport): string[] {
   );
   const staging = aggregate.staging;
   if (staging.medianMovementSeconds !== null) {
+    const lead =
+      staging.medianLeadSeconds === null
+        ? staging.leadCensoredRuns > 0
+          ? `lead not observable (${staging.leadCensoredRuns} censored run${
+              staging.leadCensoredRuns === 1 ? '' : 's'
+            } excluded)`
+          : 'lead unavailable'
+        : `median lead ${formatDuration(staging.medianLeadSeconds)} vs ${
+            staging.configuredLeadSeconds
+          }s (${staging.leadAction})${
+            staging.leadCensoredRuns > 0
+              ? `, ${staging.leadCensoredRuns} censored run${
+                  staging.leadCensoredRuns === 1 ? '' : 's'
+                } excluded`
+              : ''
+          }`;
     lines.push(
-      `  Staging: median move ${formatDuration(staging.medianMovementSeconds)} vs ${staging.configuredMoveSeconds}s (${staging.moveAction}), median lead ${formatDuration(
-        staging.medianLeadSeconds ?? 0,
-      )} vs ${staging.configuredLeadSeconds}s (${staging.leadAction})`,
+      `  Staging: median move ${formatDuration(staging.medianMovementSeconds)} vs ${staging.configuredMoveSeconds}s (${staging.moveAction}), ${lead}`,
     );
   }
   if (aggregate.suggestions.length > 0) {

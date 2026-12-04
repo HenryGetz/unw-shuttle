@@ -105,6 +105,7 @@ export function MapPanel({
     : rosedaleRequestOnly
       ? 'Request only today.'
       : 'No more scheduled departures today.';
+  const rosedaleKm = (Math.hypot(STOPS.rosedale.x, STOPS.rosedale.z) / 1000).toFixed(1);
   const routeText = bus.route.id === 'via' ? 'Via Rosedale' : 'Campus loop';
   const billyLabel = billyStop === BILLY_FINALS_STOP ? 'Graham' : STOPS[billyStop].shortName;
   const nextRam = nextDepartures(now, 'ramseyer', 1)[0] ?? null;
@@ -175,14 +176,14 @@ export function MapPanel({
               type="button"
               className={`map-offmap__chip ${selectedStop === 'rosedale' ? 'is-selected' : ''}`}
               aria-pressed={selectedStop === 'rosedale'}
-              aria-label={`Rosedale Square, 1.2 kilometers south of campus. ${rosedaleNote} Select for details.`}
+              aria-label={`Rosedale Square, ${rosedaleKm} kilometers south of campus. ${rosedaleNote} Select for details.`}
               onClick={() => onSelectStop('rosedale')}
             >
               <span className="map-offmap__arrow" aria-hidden="true">
                 ↓
               </span>
               <span>
-                <strong>Rosedale</strong> · 1.2 km
+                <strong>Rosedale</strong> · {rosedaleKm} km
               </span>
             </button>
           </div>

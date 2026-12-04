@@ -104,7 +104,7 @@ timetable comes from the linked **Spring 2024** finals PDF.
 | --- | --- | --- |
 | RAM | MJMC / Ramseyer Hall | Ramseyer |
 | Akenson | Akenson Hall | Akenson |
-| Rosedale | Rosedale Square (off campus) | Rosedale |
+| Rosedale | Rosedale Square north lot · Terrace Drive | Rosedale |
 | Lower Riley | Lower Riley parking lot | Lower Riley |
 | The Billy (regular) | Berntsen Library / Totino Fine Arts | BRC / Totino |
 | The Billy (finals) | Graham Commons | Graham |
@@ -183,7 +183,8 @@ src/lib/time.ts             America/Chicago wall clock and formatting
 
 - `MWF` and `Tue/Thu` are separate published timetables.
 - A trip with a Rosedale time uses the **via** route. A trip without it uses the
-  **bypass** route.
+  **bypass** route. The via route loops through Rosedale Square's north lot on
+  Terrace Drive; the bus stops there rather than at the south building.
 - `busStateAt(now)` returns one of `in-service`, `returning`, `staging`,
   `parked`, or `off`. Between trips the bus returns to The Mel, a real staging
   area just west of Ramseyer. The last 41 seconds before the first published

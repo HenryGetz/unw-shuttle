@@ -128,6 +128,7 @@ export interface DeviationReport {
 export interface StagingReport {
   available: boolean;
   reason: string | null;
+  leadCensored: boolean;
   stagingPoint: { x: number; z: number } | null;
   movementStart: string | null;
   movementStartCampus: string | null;
@@ -217,6 +218,7 @@ export interface AggregateReport {
   };
   staging: {
     sampleCount: number;
+    leadCensoredRuns: number;
     medianMovementSeconds: number | null;
     medianLeadSeconds: number | null;
     configuredLeadSeconds: number;
